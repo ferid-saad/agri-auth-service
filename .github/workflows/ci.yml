@@ -1,81 +1,99 @@
-
-# Nom du workflow
+# Nom du workflow GitHub Actions
 name: CI
 
-# Déclenchement automatique de la pipeline
+# Événements qui déclenchent automatiquement la pipeline
 on:
-  # Lors d'un Push sur develop ou main
+  # Déclencher la pipeline lors d'un Push
+  # vers les branches develop ou main
   push:
     branches: [develop, main]
 
-  # Lors d'une Pull Request vers develop
+  # Déclencher la pipeline lors d'une Pull Request
+  # dont la branche cible est develop
   pull_request:
     branches: [develop]
 
-# Permissions GitHub Actions
+# Permissions accordées au workflow
 permissions:
-  contents: read
-  packages: write
+  contents: read   # Autoriser la lecture du code source
+  packages: write  # Autoriser la publication des images Docker sur GHCR
 
-# Variable globale : nom de l'image Docker
+# Variables d'environnement globales
 env:
+  # Nom complet de l'image Docker à construire et publier
   IMAGE: ghcr.io/ferid-saad/agri-auth-service
 
-# Définition des Jobs
+# Définition des tâches (Jobs) de la pipeline
 jobs:
+
+  # Job principal : construction, tests et analyse de sécurité
   build-test-scan:
-    # Machine virtuelle Ubuntu
+
+    # Utiliser une machine virtuelle Ubuntu fournie par GitHub
     runs-on: ubuntu-latest
 
-    # Étapes du pipeline
+    # Liste des étapes exécutées successivement
     steps:
 
-      # 1. Récupération du code source
-      - name: Checkout
+      # 1. Récupérer le code source du dépôt GitHub
+      - name: Récupération du code source
         uses: actions/checkout@v4
 
-      # 2. Configuration de Node.js
-      - name: Configuration Node.js
+      # 2. Installer et configurer Node.js version 24
+      - name: Configuration de Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 24
-          cache: npm
+          node-version: 24  # Version de Node.js
+          cache: npm        # Activer le cache des dépendances npm
 
-      # 3. Installation des dépendances
+      # 3. Installer les dépendances du projet
+      # npm ci utilise le fichier package-lock.json
       - name: Installation des dépendances
         run: npm ci
 
-      # 4. Exécution des tests automatisés
+      # 4. Exécuter les tests automatisés
+      # Si un test échoue, le Job s'arrête
       - name: Tests automatisés
         run: npm test
 
-      # 5. Construction de l'image Docker
-      # github.sha identifie le commit actuel
-      - name: Construction de l'image
+      # 5. Construire l'image Docker de l'application
+      # github.sha représente l'identifiant unique du commit Git
+      # Le point (.) indique le répertoire contenant le Dockerfile
+      - name: Construction de l'image Docker
         run: docker build -t $IMAGE:${{ github.sha }} .
 
-      # 6. Analyse des vulnérabilités avec Trivy
-      - name: Analyse de sécurité Trivy
-        uses: aquasecurity/trivy-action@v0.36.0
+      # 6. Analyser l'image Docker avec Trivy
+      # Détecter les vulnérabilités critiques (CRITICAL)
+      - name: Analyse de sécurité avec Trivy
+        uses: aquasecurity/trivy-action@0.28.0
         with:
+          # Image Docker à analyser
           image-ref: ${{ env.IMAGE }}:${{ github.sha }}
+
+          # Rechercher uniquement les vulnérabilités critiques
           severity: CRITICAL
+
+          # Ignorer les vulnérabilités sans correctif disponible
           ignore-unfixed: true
+
+          # Faire échouer la pipeline si une vulnérabilité correspondante est trouvée
           exit-code: '1'
+
+          # Afficher les résultats sous forme de tableau
           format: table
 
-      # 7. Connexion à GitHub Container Registry
-      # Uniquement lors d'un Push
+      # 7. Se connecter à GitHub Container Registry (GHCR)
+      # Cette étape est exécutée uniquement lors d'un Push
       - name: Connexion à GHCR
         if: github.event_name == 'push'
         uses: docker/login-action@v3
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          registry: ghcr.io  # Adresse du registre Docker GitHub
+          username: ${{ github.actor }}  # Utilisateur ayant déclenché le workflow
+          password: ${{ secrets.GITHUB_TOKEN }}  # Jeton sécurisé fourni par GitHub
 
-      # 8. Publication de l'image Docker sur GHCR
-      # Uniquement lors d'un Push
-      - name: Publication de l'image
+      # 8. Publier l'image Docker dans GHCR
+      # Cette étape est exécutée uniquement lors d'un Push
+      - name: Publication de l'image Docker
         if: github.event_name == 'push'
         run: docker push $IMAGE:${{ github.sha }}
