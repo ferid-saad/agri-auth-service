@@ -42,7 +42,7 @@ jobs:
 
       # Scanner l'image avec Trivy
       - name: Analyse Trivy
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@0.36.0
         with:
           image-ref: ${{ env.IMAGE }}:${{ github.sha }}
           severity: CRITICAL
