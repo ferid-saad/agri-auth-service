@@ -1,47 +1,61 @@
 
+# Nom du workflow
 name: CI
 
+# Déclenchement automatique de la pipeline
 on:
+  # Lors d'un Push sur develop ou main
   push:
     branches: [develop, main]
+
+  # Lors d'une Pull Request vers develop
   pull_request:
     branches: [develop]
 
+# Permissions GitHub Actions
 permissions:
   contents: read
   packages: write
 
+# Variable globale : nom de l'image Docker
 env:
   IMAGE: ghcr.io/ferid-saad/agri-auth-service
 
+# Définition des Jobs
 jobs:
   build-test-scan:
+    # Machine virtuelle Ubuntu
     runs-on: ubuntu-latest
 
+    # Étapes du pipeline
     steps:
-      # Récupérer le code source
-      - uses: actions/checkout@v4
 
-      # Installer Node.js
-      - uses: actions/setup-node@v4
+      # 1. Récupération du code source
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # 2. Configuration de Node.js
+      - name: Configuration Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
 
-      # Installer les dépendances
+      # 3. Installation des dépendances
       - name: Installation des dépendances
         run: npm ci
 
-      # Exécuter les tests
+      # 4. Exécution des tests automatisés
       - name: Tests automatisés
         run: npm test
 
-      # Construire l'image Docker
+      # 5. Construction de l'image Docker
+      # github.sha identifie le commit actuel
       - name: Construction de l'image
         run: docker build -t $IMAGE:${{ github.sha }} .
 
-      # Scanner l'image avec Trivy
-      - name: Analyse Trivy
+      # 6. Analyse des vulnérabilités avec Trivy
+      - name: Analyse de sécurité Trivy
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ env.IMAGE }}:${{ github.sha }}
@@ -50,7 +64,8 @@ jobs:
           exit-code: '1'
           format: table
 
-      # Se connecter à GHCR uniquement lors d'un Push
+      # 7. Connexion à GitHub Container Registry
+      # Uniquement lors d'un Push
       - name: Connexion à GHCR
         if: github.event_name == 'push'
         uses: docker/login-action@v3
@@ -59,7 +74,8 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Publier l'image Docker
+      # 8. Publication de l'image Docker sur GHCR
+      # Uniquement lors d'un Push
       - name: Publication de l'image
         if: github.event_name == 'push'
         run: docker push $IMAGE:${{ github.sha }}
